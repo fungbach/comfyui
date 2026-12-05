@@ -1,0 +1,27 @@
+{
+  "comfyui": {
+    "base_url": "http://127.0.0.1:8188"
+  },
+  "workflow": "workflows/wan_api_face_ref.json",
+  "scenes_file": "prompts/scenes.json",
+  "initial_image": "input/character_original.png",
+  "face_reference_image": "",
+  "database": "database/queue.db",
+  "paths": {
+    "frames": "frames",
+    "videos": "videos",
+    "logs": "logs",
+    "output": "output"
+  },
+  "defaults": {
+    "frames": 49,
+    "fps": 16,
+    "base_seed": 1001,
+    "poll_seconds": 3,
+    "timeout_seconds": 7200,
+    "prompt_prefix": "nsfwsks, Photorealistic cinematic video. ",
+    "prompt_suffix": " Natural skin texture, consistent lighting, smooth stabilized camera, crisp focus on the face."
+  },
+  "final_video_name": "final.mp4",
+  "ffmpeg": "ffmpeg"
+}

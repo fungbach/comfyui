@@ -1,0 +1,8 @@
+{
+  "settings": {"frames": 49, "fps": 16},
+  "scenes": [
+    {"id": "001", "prompt": "The woman looks directly at the camera, natural blinking and subtle breathing."},
+    {"id": "002", "prompt": "The woman gently smiles while maintaining eye contact with the camera."},
+    {"id": "003", "prompt": "The woman slowly turns her head slightly to the left."}
+  ]
+}
