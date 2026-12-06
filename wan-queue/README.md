@@ -71,6 +71,16 @@ Optional per-scene overrides:
 
 Or use `duration_seconds` instead of `frames`; the program rounds to the nearest Wan-compatible `4n+1` frame count. For this workflow, use 49/65/81/97/... frames. Keep FPS consistent across scenes if you want straightforward lossless concatenation.
 
+Số frame được chọn theo thứ tự ưu tiên:
+
+1. `frames` trong từng scene
+2. `duration_seconds` trong từng scene
+3. `settings.frames` trong `scenes.json` (mặc định cho mọi scene)
+4. `settings.duration_seconds` trong `scenes.json`
+5. `defaults.frames` trong `config.json`
+
+Ví dụ: `settings.frames = 81`, scene `005` có `"frames": 49` thì scene 005 chạy 49 frame, các scene còn lại chạy 81 frame. Giá trị không phải `4n+1` (vd. 50) sẽ tự làm tròn về số gần nhất (49) và ghi cảnh báo. Khi khởi động, runner in ra kế hoạch frames/fps của từng scene; `status.py` cũng hiển thị số frame đã chạy.
+
 ## 5. Start the queue
 
 First confirm ComfyUI is reachable:

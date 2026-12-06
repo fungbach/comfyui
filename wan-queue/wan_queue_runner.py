@@ -30,8 +30,60 @@ def db_connect(path: Path):
         status TEXT NOT NULL DEFAULT 'pending', prompt_id TEXT,
         input_image TEXT, video_path TEXT, last_frame_path TEXT,
         error TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
+    cols = {r[1] for r in con.execute('PRAGMA table_info(scenes)')}
+    if 'frames' not in cols:
+        con.execute('ALTER TABLE scenes ADD COLUMN frames INTEGER')
+    if 'fps' not in cols:
+        con.execute('ALTER TABLE scenes ADD COLUMN fps INTEGER')
     con.commit()
     return con
+
+
+def _is_set(value) -> bool:
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def snap_frames(frames: int) -> int:
+    """Snap to the nearest Wan-compatible 4n+1 frame count (minimum 5)."""
+    return max(5, 4 * round((frames - 1) / 4) + 1)
+
+
+def resolve_fps(scene: dict, settings: dict) -> int:
+    raw = scene.get('fps') if _is_set(scene.get('fps')) else settings.get('fps', 16)
+    fps = int(float(raw))
+    if fps <= 0:
+        raise ValueError(f"Scene {scene.get('id')}: fps must be > 0; got {raw}")
+    return fps
+
+
+def resolve_frames(scene: dict, settings: dict, fps: int) -> tuple[int, str]:
+    """Return (frames, source).
+
+    Priority: scene.frames > scene.duration_seconds > settings.frames
+    > settings.duration_seconds > 49. Values that are not 4n+1 are snapped.
+    """
+    sid = scene.get('id')
+    candidates = [
+        ('scene.frames', scene.get('frames'), False),
+        ('scene.duration_seconds', scene.get('duration_seconds'), True),
+        ('settings.frames', settings.get('frames'), False),
+        ('settings.duration_seconds', settings.get('duration_seconds'), True),
+    ]
+    for source, value, is_seconds in candidates:
+        if not _is_set(value):
+            continue
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"Scene {sid}: {source} must be a number; got {value!r}")
+        if num <= 0:
+            raise ValueError(f"Scene {sid}: {source} must be > 0; got {value!r}")
+        raw = num * fps if is_seconds else num
+        frames = snap_frames(int(round(raw)))
+        if not is_seconds and frames != int(round(raw)):
+            logging.warning('Scene %s: %s=%s is not 4n+1 -> snapped to %d', sid, source, value, frames)
+        return frames, source
+    return 49, 'fallback'
 
 
 def sync_scenes(con, scenes):
@@ -139,15 +191,8 @@ def set_scene_parameters(
     prefix = str(scene.get('prompt_prefix', settings.get('prompt_prefix', '')))
     suffix = str(scene.get('prompt_suffix', settings.get('prompt_suffix', '')))
     wf['15']['inputs']['text'] = (prefix + str(scene['prompt']) + suffix).strip()
-    fps = int(scene.get('fps', settings.get('fps', 16)))
-    frames = scene.get('frames', settings.get('frames', 49))
-    if 'duration_seconds' in scene:
-        raw = max(1, float(scene['duration_seconds']) * fps)
-        # Wan video length convention: 4n+1 frames.
-        frames = max(5, 4 * round((raw - 1) / 4) + 1)
-    frames = int(frames)
-    if frames < 5 or (frames - 1) % 4 != 0:
-        raise ValueError(f"Scene {scene.get('id', position+1)}: frames must be 4n+1 (e.g. 49, 65, 81); got {frames}")
+    fps = resolve_fps(scene, settings)
+    frames, _ = resolve_frames(scene, settings, fps)
     wf['16']['inputs']['length'] = frames
     wf['20']['inputs']['fps'] = fps
     wf['22']['inputs']['batch_index'] = frames - 1
@@ -171,8 +216,8 @@ def run_scene(base_url, workflow, scene, settings, position, input_path, dirs, c
     )
     client_id = str(uuid.uuid4())
     prompt_id = submit_prompt(base_url, wf, client_id)
-    con.execute("UPDATE scenes SET status='running',prompt_id=?,input_image=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
-                (prompt_id, str(input_path), sid)); con.commit()
+    con.execute("UPDATE scenes SET status='running',prompt_id=?,input_image=?,frames=?,fps=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
+                (prompt_id, str(input_path), frames, fps, sid)); con.commit()
     logging.info('Scene %s submitted | prompt_id=%s | %s frames @ %s fps', sid, prompt_id, frames, fps)
     history = wait_history(base_url, prompt_id, int(settings.get('poll_seconds', 3)), int(settings.get('timeout_seconds', 7200)))
     outputs = history.get('outputs', {})
@@ -246,6 +291,15 @@ def main():
     if not scenes: raise ValueError('No scenes found in scenes JSON.')
     for i,s in enumerate(scenes):
         if 'prompt' not in s: raise ValueError(f'Scene at position {i+1} has no prompt.')
+    # Validate frames/fps for every scene up front and log the plan.
+    total_seconds = 0.0
+    for i, s in enumerate(scenes):
+        s_fps = resolve_fps(s, settings)
+        s_frames, source = resolve_frames(s, settings, s_fps)
+        total_seconds += s_frames / s_fps
+        logging.info('Plan scene %s: %d frames @ %d fps (%.2fs) [%s]',
+                     s.get('id', i+1), s_frames, s_fps, s_frames / s_fps, source)
+    logging.info('Plan total: %d scenes, ~%.1fs of video', len(scenes), total_seconds)
     # Check ComfyUI is reachable before modifying queue state.
     r = requests.get(base_url + '/system_stats', timeout=15); r.raise_for_status()
     uploaded_face_image = None
