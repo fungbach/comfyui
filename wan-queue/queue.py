@@ -255,8 +255,7 @@ def main():
             logging.warning('Face reference image not found (%s); falling back to initial image: %s', face_path, initial_path)
         uploaded_face_image = comfy_upload(base_url, ref_img, subfolder='wan_queue_inputs')
         logging.info('Face Reference (Node 25) active -> %s (uploaded as %s)', ref_img, uploaded_face_image)
-    db_path = resolve_cfg_path(config['database'], config_dir)
-    con = db_connect(db_path)
+    con = db_connect(resolve_cfg_path(config['database'], config_dir))
     sync_scenes(con, scenes)
     scene_by_id = {str(s.get('id', i+1)): (i,s) for i,s in enumerate(scenes)}
     if args.only_scene:

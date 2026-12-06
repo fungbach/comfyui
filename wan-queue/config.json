@@ -2,7 +2,7 @@
   "comfyui": {
     "base_url": "http://127.0.0.1:8188"
   },
-  "workflow": "workflows/wan_api_face_ref.json",
+  "workflow": "workflows/wan_api.json",
   "scenes_file": "prompts/scenes.json",
   "initial_image": "input/character_original.png",
   "face_reference_image": "",

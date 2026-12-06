@@ -124,9 +124,18 @@ def get_node_records(outputs: dict, node_id: str):
     return collect_records(node)
 
 
-def set_scene_parameters(workflow: dict, scene: dict, settings: dict, uploaded_image: str, position: int):
+def set_scene_parameters(
+    workflow: dict,
+    scene: dict,
+    settings: dict,
+    uploaded_image: str,
+    position: int,
+    uploaded_face_image: str | None = None,
+):
     wf = json.loads(json.dumps(workflow))
     wf['12']['inputs']['image'] = uploaded_image
+    if uploaded_face_image and '25' in wf and 'inputs' in wf['25']:
+        wf['25']['inputs']['image'] = uploaded_face_image
     prefix = str(scene.get('prompt_prefix', settings.get('prompt_prefix', '')))
     suffix = str(scene.get('prompt_suffix', settings.get('prompt_suffix', '')))
     wf['15']['inputs']['text'] = (prefix + str(scene['prompt']) + suffix).strip()
@@ -154,10 +163,12 @@ def set_scene_parameters(workflow: dict, scene: dict, settings: dict, uploaded_i
     return wf, frames, fps
 
 
-def run_scene(base_url, workflow, scene, settings, position, input_path, dirs, con):
+def run_scene(base_url, workflow, scene, settings, position, input_path, dirs, con, uploaded_face_image=None):
     sid = str(scene.get('id', position + 1))
     uploaded = comfy_upload(base_url, input_path, subfolder='wan_queue_inputs')
-    wf, frames, fps = set_scene_parameters(workflow, scene, settings, uploaded, position)
+    wf, frames, fps = set_scene_parameters(
+        workflow, scene, settings, uploaded, position, uploaded_face_image=uploaded_face_image
+    )
     client_id = str(uuid.uuid4())
     prompt_id = submit_prompt(base_url, wf, client_id)
     con.execute("UPDATE scenes SET status='running',prompt_id=?,input_image=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
@@ -198,24 +209,33 @@ def concat_videos(video_paths, output_path: Path, ffmpeg='ffmpeg'):
     logging.info('Final video: %s', output_path)
 
 
+def resolve_cfg_path(raw: str | Path, base_dir: Path) -> Path:
+    p = Path(raw).expanduser()
+    return p if p.is_absolute() else (base_dir / p).resolve()
+
+
 def main():
     ap = argparse.ArgumentParser(description='Wan 2.2 sequential scene queue')
     ap.add_argument('--config', default=str(ROOT/'config.json'))
+    ap.add_argument('--base-url', default=None, help='Override ComfyUI API base URL')
+    ap.add_argument('--workflow', default=None, help='Override ComfyUI API workflow JSON path')
     ap.add_argument('--scenes', default=None, help='Override scenes JSON path')
     ap.add_argument('--initial-image', default=None, help='Override initial character image')
+    ap.add_argument('--face-image', default=None, help='Override dedicated Face Reference image (Node 25; defaults to initial image)')
     ap.add_argument('--retry-failed', action='store_true', help='Retry scenes marked failed')
     ap.add_argument('--only-scene', default=None, help='Run only this scene ID (input image will be initial image unless its prior scene is completed)')
     ap.add_argument('--no-concat', action='store_true')
     args = ap.parse_args()
-    config = load_json(Path(args.config))
-    base_url = config['comfyui']['base_url'].rstrip('/')
-    workflow_path = Path(config['workflow']).expanduser()
-    if not workflow_path.is_absolute(): workflow_path = (ROOT / workflow_path).resolve()
-    scenes_path = Path(args.scenes or config['scenes_file']).expanduser()
-    if not scenes_path.is_absolute(): scenes_path = (ROOT / scenes_path).resolve()
-    initial_path = Path(args.initial_image or config['initial_image']).expanduser()
-    if not initial_path.is_absolute(): initial_path = (ROOT / initial_path).resolve()
-    dirs = {k: Path(v).expanduser() for k,v in config['paths'].items()}
+    config_path = Path(args.config).expanduser().resolve()
+    config_dir = config_path.parent
+    config = load_json(config_path)
+    base_url = (args.base_url or config['comfyui']['base_url']).rstrip('/')
+    workflow_path = resolve_cfg_path(args.workflow or config['workflow'], config_dir)
+    scenes_path = resolve_cfg_path(args.scenes or config['scenes_file'], config_dir)
+    initial_path = resolve_cfg_path(args.initial_image or config['initial_image'], config_dir)
+    face_raw = args.face_image or config.get('face_reference_image') or ''
+    face_path = resolve_cfg_path(face_raw, config_dir) if str(face_raw).strip() else None
+    dirs = {k: resolve_cfg_path(v, config_dir) for k, v in config['paths'].items()}
     for p in dirs.values(): p.mkdir(parents=True, exist_ok=True)
     setup_logging(dirs['logs'])
     if not initial_path.exists(): raise FileNotFoundError(f'Initial image not found: {initial_path}')
@@ -228,7 +248,14 @@ def main():
         if 'prompt' not in s: raise ValueError(f'Scene at position {i+1} has no prompt.')
     # Check ComfyUI is reachable before modifying queue state.
     r = requests.get(base_url + '/system_stats', timeout=15); r.raise_for_status()
-    con = db_connect(Path(config['database']))
+    uploaded_face_image = None
+    if '25' in workflow and workflow['25'].get('class_type') == 'LoadImage':
+        ref_img = face_path if (face_path and face_path.exists()) else initial_path
+        if face_path and not face_path.exists():
+            logging.warning('Face reference image not found (%s); falling back to initial image: %s', face_path, initial_path)
+        uploaded_face_image = comfy_upload(base_url, ref_img, subfolder='wan_queue_inputs')
+        logging.info('Face Reference (Node 25) active -> %s (uploaded as %s)', ref_img, uploaded_face_image)
+    con = db_connect(resolve_cfg_path(config['database'], config_dir))
     sync_scenes(con, scenes)
     scene_by_id = {str(s.get('id', i+1)): (i,s) for i,s in enumerate(scenes)}
     if args.only_scene:
@@ -257,7 +284,7 @@ def main():
             if prior and prior[0] == 'completed' and prior[1] and Path(prior[1]).exists():
                 input_image = Path(prior[1]); break
         try:
-            run_scene(base_url, workflow, scene, settings, i, input_image, dirs, con)
+            run_scene(base_url, workflow, scene, settings, i, input_image, dirs, con, uploaded_face_image=uploaded_face_image)
         except KeyboardInterrupt:
             logging.warning('Interrupted. Completed scenes are saved; rerun the same command to resume.')
             con.close(); return

@@ -170,7 +170,7 @@
   },
   "15": {
     "inputs": {
-      "text": "nsfwsks, Photorealistic cinematic 480p 24fps video. The exact same woman from the input image, strictly preserving 100% of her identical facial structure, eyes, eyebrows, nose, lips, jawline, skin tone, and hairstyle with zero identity drift. Keeping her face clearly visible facing toward the camera, she moves in slow, graceful, measured sensual motion, naturally breathing with soft steady eye contact and fluid realistic body movement. Authentic natural skin texture, steady consistent lighting and color tone, smooth stabilized camera, crisp sharp focus on her face through the final frame.",
+      "text": "nsfwsks, The girl smiled and, with a gentle motion, knelt down on the floor.",
       "clip": [
         "3",
         0
@@ -297,6 +297,87 @@
       "title": "VAE Decode (49 Frames, 8x8 Crisp)"
     }
   },
+  "25": {
+    "inputs": {
+      "image": "face_reference.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Face Reference (Original Portrait — Keep Constant Across All Scenes)"
+    }
+  },
+  "26": {
+    "inputs": {
+      "input_faces_order": "large-small",
+      "input_faces_index": "0",
+      "detect_gender_input": "no",
+      "source_faces_order": "large-small",
+      "source_faces_index": "0",
+      "detect_gender_source": "no",
+      "console_log_level": 1,
+      "restore_swapped_only": true
+    },
+    "class_type": "ReActorOptions",
+    "_meta": {
+      "title": "ReActor Options (Codeberg v0.7 — Restore Swapped Face Only)"
+    }
+  },
+  "27": {
+    "inputs": {
+      "enabled": false,
+      "boost_model": "GPEN-BFR-512.onnx",
+      "interpolation": "Bicubic",
+      "visibility": 0.85,
+      "codeformer_weight": 0.5,
+      "restore_with_main_after": false
+    },
+    "class_type": "ReActorFaceBoost",
+    "_meta": {
+      "title": "ReActor Face Booster (Optional — OFF by Default for Fast 49f Video)"
+    }
+  },
+  "28": {
+    "inputs": {
+      "enabled": true,
+      "swap_model": "inswapper_128.onnx",
+      "facedetection": "retinaface_resnet50",
+      "face_restore_model": "GPEN-BFR-512.onnx",
+      "face_restore_visibility": 0.85,
+      "codeformer_weight": 0.5,
+      "input_image": [
+        "19",
+        0
+      ],
+      "source_image": [
+        "25",
+        0
+      ],
+      "options": [
+        "26",
+        0
+      ],
+      "face_boost": [
+        "27",
+        0
+      ]
+    },
+    "class_type": "ReActorFaceSwapOpt",
+    "_meta": {
+      "title": "ReActor Fast Face Swap [OPTIONS] (Codeberg Uncensored — No NSFW Filter)"
+    }
+  },
+  "29": {
+    "inputs": {
+      "trigger": [
+        "28",
+        0
+      ]
+    },
+    "class_type": "ReActorUnload",
+    "_meta": {
+      "title": "Unload ReActor Models (Free VRAM Before Next Wan 2.2 14B Run)"
+    }
+  },
   "20": {
     "inputs": {
       "fps": 16,
@@ -305,7 +386,7 @@
       "chroma_subsampling": "auto",
       "codec": "none",
       "images": [
-        "19",
+        "29",
         0
       ]
     },
@@ -335,7 +416,7 @@
       "batch_index": 48,
       "length": 1,
       "image": [
-        "19",
+        "29",
         0
       ]
     },

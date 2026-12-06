@@ -1,71 +1,8 @@
 {
-  "settings": {
-    "frames": 49,
-    "fps": 16,
-    "camera": "Static locked-off tripod medium shot in a warm hotel room, zero camera movement",
-    "trigger": "nsfwsks",
-    "negative_prompt": "pan, tilt, zoom in, zoom out, dolly, handheld shake, tracking shot, profile view, head turned away, face obscured, distorted face, inconsistent face, changed face, different person, deformed anatomy, disfigured, mutated, extra limbs, missing limbs, extra fingers, fused fingers, deformed hands, unnatural body proportions, morphing, flickering, jerky motion, blurry, low resolution, overexposed, harsh lighting, cartoon, anime, 3d render, CGI, plastic skin, unnatural fluid physics, watermark, text, logo, static freeze"
-  },
+  "settings": {"frames": 49, "fps": 16},
   "scenes": [
-    {
-      "id": "001",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman hooks her thumbs into the waistband of her lower garment while keeping her top on and facing forward within 30 degrees."
-    },
-    {
-      "id": "002",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman pushes her lower garment down past her hips and thighs, leaving her lower body bare while keeping her top on."
-    },
-    {
-      "id": "003",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman steps completely out of her lower garment, standing naked from the waist down beside the older Asian man."
-    },
-    {
-      "id": "004",
-      "prompt": "nsfwsks, static tripod shot, the shirtless older Asian man unfastens the white towel wrapped around his waist and drops it to the floor, revealing his erect penis."
-    },
-    {
-      "id": "005",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman drops smoothly onto her knees in front of the older Asian man, facing the camera within 30 degrees."
-    },
-    {
-      "id": "006",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman wraps her right hand around the base of the older Asian man's erect penis and strokes upward."
-    },
-    {
-      "id": "007",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman leans forward, parts her lips, and takes the tip of the older Asian man's erect penis into her mouth."
-    },
-    {
-      "id": "008",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman slides her lips further down the older Asian man's shaft, bobbing her head rhythmically."
-    },
-    {
-      "id": "009",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman swirls her tongue along the older Asian man's shaft with glistening saliva coating her lips."
-    },
-    {
-      "id": "010",
-      "prompt": "nsfwsks, static tripod shot, the older Asian man places his hand gently on the back of the young Vietnamese woman's head as she takes him deeper in a deepthroat motion."
-    },
-    {
-      "id": "011",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman bobs her head rapidly up and down on the older Asian man's penis while stroking the base with her hand."
-    },
-    {
-      "id": "012",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman pulls her mouth back to the tip, opens wide with her tongue out, and looks up within 30 degrees of the camera."
-    },
-    {
-      "id": "013",
-      "prompt": "nsfwsks, static tripod shot, the older Asian man strokes rapidly to climax and ejaculates thick streams of white semen directly into the young Vietnamese woman's open mouth."
-    },
-    {
-      "id": "014",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman closes her lips, visibly swallows all the white semen down, and licks her lips clean."
-    },
-    {
-      "id": "015",
-      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman leans forward to gently suck the tip of the older Asian man's penis clean, then smiles toward the camera."
-    }
+    {"id": "001", "prompt": "The woman looks directly at the camera, natural blinking and subtle breathing."},
+    {"id": "002", "prompt": "The woman gently smiles while maintaining eye contact with the camera."},
+    {"id": "003", "prompt": "The woman slowly turns her head slightly to the left."}
   ]
 }
