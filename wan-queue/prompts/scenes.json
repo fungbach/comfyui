@@ -1,8 +1,47 @@
 {
-  "settings": {"frames": 49, "fps": 16},
+  "settings": {
+    "frames": 81,
+    "fps": 16,
+    "camera": "Static locked-off tripod medium shot in a bedroom, zero camera movement",
+    "trigger": "nsfwsks",
+    "negative_prompt": "pan, tilt, zoom in, zoom out, dolly, handheld shake, tracking shot, male face visible, man's head in frame, profile view, face obscured, distorted face, inconsistent face, changed face, different person, deformed anatomy, disfigured, mutated, extra limbs, missing limbs, extra fingers, fused fingers, deformed hands, unnatural body proportions, morphing, flickering, jerky motion, blurry, low resolution, overexposed, harsh lighting, cartoon, anime, 3d render, CGI, plastic skin, unnatural fluid physics, watermark, text, logo, static freeze"
+  },
   "scenes": [
-    {"id": "001", "prompt": "The woman looks directly at the camera, natural blinking and subtle breathing."},
-    {"id": "002", "prompt": "The woman gently smiles while maintaining eye contact with the camera."},
-    {"id": "003", "prompt": "The woman slowly turns her head slightly to the left."}
+    {
+      "id": "001",
+      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman unfastens and removes her upper garment, dropping it to the floor while standing topless facing forward."
+    },
+    {
+      "id": "002",
+      "prompt": "nsfwsks, static tripod shot, the young Vietnamese woman slides her lower garment down past her hips and steps out of it, standing completely naked."
+    },
+    {
+      "id": "003",
+      "prompt": "nsfwsks, static tripod shot, the naked young Vietnamese woman turns around bracing both hands on the bed with legs spread and buttocks aimed at the camera, while a completely naked elderly Asian man cropped below the neck steps closely behind her, pressing his lower abdomen against her bare buttocks."
+    },
+    {
+      "id": "004",
+      "prompt": "nsfwsks, static tripod shot, the naked elderly Asian man grips the young Vietnamese woman's hips, aligns his hard penis with her vulva from behind, and pushes inside while his head stays out of frame."
+    },
+    {
+      "id": "005",
+      "prompt": "nsfwsks, static tripod shot, the naked elderly Asian man thrusts his erect penis deeply into the young Vietnamese woman's vagina in a steady doggy-style rhythm while she braces her hands on the bed."
+    },
+    {
+      "id": "006",
+      "prompt": "nsfwsks, static tripod shot, the naked elderly Asian man increases his thrusting speed into the young Vietnamese woman from behind as her body rocks forward and she glances back toward the camera."
+    },
+    {
+      "id": "007",
+      "prompt": "nsfwsks, static tripod shot, the naked elderly Asian man drives his hips hard against the young Vietnamese woman's buttocks while she trembles in orgasm."
+    },
+    {
+      "id": "008",
+      "prompt": "nsfwsks, static tripod shot, the naked elderly Asian man pulls his erect penis out and ejaculates heavy streams of white semen across the young Vietnamese woman's bare buttocks."
+    },
+    {
+      "id": "009",
+      "prompt": "nsfwsks, static tripod shot, the naked young Vietnamese woman stays bent over the bed with white semen visibly dripping down her buttocks and legs, glancing back toward the camera with a satisfied smile."
+    }
   ]
 }

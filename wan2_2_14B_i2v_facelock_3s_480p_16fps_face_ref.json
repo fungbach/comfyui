@@ -1119,7 +1119,14 @@
       "order": 23,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "ReActorFaceSwapOpt"
+        "Node name for S&R": "ReActorFaceSwapOpt",
+        "models": [
+          {
+            "name": "inswapper_128.onnx",
+            "url": "https://huggingface.co/datasets/Gourieff/ReActor/resolve/main/models/inswapper_128.onnx",
+            "directory": "insightface"
+          }
+        ]
       },
       "inputs": [
         {
