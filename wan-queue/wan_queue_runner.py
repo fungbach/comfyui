@@ -78,6 +78,20 @@ def submit_prompt(base_url: str, workflow: dict, client_id: str):
     return data['prompt_id']
 
 
+def comfy_free_memory(base_url: str):
+    """Ask ComfyUI to unload cached models and free RAM/VRAM between scenes."""
+    try:
+        r = requests.post(
+            base_url.rstrip('/') + '/free',
+            json={'unload_models': True, 'free_memory': True},
+            timeout=30,
+        )
+        if r.ok:
+            logging.info('Requested ComfyUI /free (unload_models + free_memory).')
+    except Exception as exc:
+        logging.debug('ComfyUI /free skipped: %s', exc)
+
+
 def wait_history(base_url: str, prompt_id: str, poll_seconds: int, timeout_seconds: int):
     start = time.time()
     while time.time() - start < timeout_seconds:
@@ -189,6 +203,7 @@ def run_scene(base_url, workflow, scene, settings, position, input_path, dirs, c
     con.execute("UPDATE scenes SET status='completed',video_path=?,last_frame_path=?,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
                 (str(video_dest), str(frame_dest), sid)); con.commit()
     logging.info('Scene %s completed | video=%s | last_frame=%s', sid, video_dest, frame_dest)
+    comfy_free_memory(base_url)
     return frame_dest
 
 
