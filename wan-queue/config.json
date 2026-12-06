@@ -6,6 +6,7 @@
   "scenes_file": "prompts/scenes.json",
   "initial_image": "input/character_original.png",
   "face_reference_image": "",
+  "reference_master_image": "",
   "database": "database/queue.db",
   "paths": {
     "frames": "frames",
@@ -17,6 +18,8 @@
     "frames": 49,
     "fps": 16,
     "base_seed": 1001,
+    "color_match_method": "mkl",
+    "color_match_strength": 0.75,
     "poll_seconds": 3,
     "timeout_seconds": 7200,
     "prompt_prefix": "nsfwsks, Photorealistic cinematic video. ",

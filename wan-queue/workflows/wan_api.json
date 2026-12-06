@@ -378,6 +378,49 @@
       "title": "Unload ReActor Models (Free VRAM Before Next Wan 2.2 14B Run)"
     }
   },
+  "30": {
+    "inputs": {
+      "image": "character_original.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Reference Master (Original Image — Constant Anti-Drift Anchor Across All Scenes)"
+    }
+  },
+  "31": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 0.39,
+      "resolution_steps": 16,
+      "image": [
+        "30",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "Scale Reference Master (480p Lanczos — Fast ColorMatch Anchor)"
+    }
+  },
+  "32": {
+    "inputs": {
+      "image_ref": [
+        "31",
+        0
+      ],
+      "image_target": [
+        "29",
+        0
+      ],
+      "method": "mkl",
+      "strength": 0.75,
+      "multithread": true
+    },
+    "class_type": "ColorMatch",
+    "_meta": {
+      "title": "Color Match to Reference Master (MKL 0.75 — Anti-Cumulative Color/Contrast/Skin Drift)"
+    }
+  },
   "20": {
     "inputs": {
       "fps": 16,
@@ -386,7 +429,7 @@
       "chroma_subsampling": "auto",
       "codec": "none",
       "images": [
-        "29",
+        "32",
         0
       ]
     },
@@ -416,7 +459,7 @@
       "batch_index": 48,
       "length": 1,
       "image": [
-        "29",
+        "32",
         0
       ]
     },
