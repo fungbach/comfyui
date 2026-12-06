@@ -30,8 +30,60 @@ def db_connect(path: Path):
         status TEXT NOT NULL DEFAULT 'pending', prompt_id TEXT,
         input_image TEXT, video_path TEXT, last_frame_path TEXT,
         error TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
+    cols = {r[1] for r in con.execute('PRAGMA table_info(scenes)')}
+    if 'frames' not in cols:
+        con.execute('ALTER TABLE scenes ADD COLUMN frames INTEGER')
+    if 'fps' not in cols:
+        con.execute('ALTER TABLE scenes ADD COLUMN fps INTEGER')
     con.commit()
     return con
+
+
+def _is_set(value) -> bool:
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def snap_frames(frames: int) -> int:
+    """Snap to the nearest Wan-compatible 4n+1 frame count (minimum 5)."""
+    return max(5, 4 * round((frames - 1) / 4) + 1)
+
+
+def resolve_fps(scene: dict, settings: dict) -> int:
+    raw = scene.get('fps') if _is_set(scene.get('fps')) else settings.get('fps', 16)
+    fps = int(float(raw))
+    if fps <= 0:
+        raise ValueError(f"Scene {scene.get('id')}: fps must be > 0; got {raw}")
+    return fps
+
+
+def resolve_frames(scene: dict, settings: dict, fps: int) -> tuple[int, str]:
+    """Return (frames, source).
+
+    Priority: scene.frames > scene.duration_seconds > settings.frames
+    > settings.duration_seconds > 49. Values that are not 4n+1 are snapped.
+    """
+    sid = scene.get('id')
+    candidates = [
+        ('scene.frames', scene.get('frames'), False),
+        ('scene.duration_seconds', scene.get('duration_seconds'), True),
+        ('settings.frames', settings.get('frames'), False),
+        ('settings.duration_seconds', settings.get('duration_seconds'), True),
+    ]
+    for source, value, is_seconds in candidates:
+        if not _is_set(value):
+            continue
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"Scene {sid}: {source} must be a number; got {value!r}")
+        if num <= 0:
+            raise ValueError(f"Scene {sid}: {source} must be > 0; got {value!r}")
+        raw = num * fps if is_seconds else num
+        frames = snap_frames(int(round(raw)))
+        if not is_seconds and frames != int(round(raw)):
+            logging.warning('Scene %s: %s=%s is not 4n+1 -> snapped to %d', sid, source, value, frames)
+        return frames, source
+    return 49, 'fallback'
 
 
 def sync_scenes(con, scenes):
@@ -145,23 +197,29 @@ def set_scene_parameters(
     uploaded_image: str,
     position: int,
     uploaded_face_image: str | None = None,
+    uploaded_master_image: str | None = None,
 ):
     wf = json.loads(json.dumps(workflow))
     wf['12']['inputs']['image'] = uploaded_image
     if uploaded_face_image and '25' in wf and 'inputs' in wf['25']:
         wf['25']['inputs']['image'] = uploaded_face_image
+    if uploaded_master_image and '30' in wf and 'inputs' in wf['30']:
+        wf['30']['inputs']['image'] = uploaded_master_image
+    if '32' in wf and wf['32'].get('class_type') in ('ColorMatch', 'ColorMatchV2') and 'inputs' in wf['32']:
+        cm_method = scene.get('color_match_method') if _is_set(scene.get('color_match_method')) else settings.get('color_match_method')
+        if _is_set(cm_method):
+            wf['32']['inputs']['method'] = str(cm_method)
+        cm_strength = scene.get('color_match_strength') if _is_set(scene.get('color_match_strength')) else settings.get('color_match_strength')
+        if _is_set(cm_strength):
+            val = float(cm_strength)
+            if val < 0.0:
+                raise ValueError(f"Scene {scene.get('id')}: color_match_strength must be >= 0; got {cm_strength!r}")
+            wf['32']['inputs']['strength'] = val
     prefix = str(scene.get('prompt_prefix', settings.get('prompt_prefix', '')))
     suffix = str(scene.get('prompt_suffix', settings.get('prompt_suffix', '')))
     wf['15']['inputs']['text'] = (prefix + str(scene['prompt']) + suffix).strip()
-    fps = int(scene.get('fps', settings.get('fps', 16)))
-    frames = scene.get('frames', settings.get('frames', 49))
-    if 'duration_seconds' in scene:
-        raw = max(1, float(scene['duration_seconds']) * fps)
-        # Wan video length convention: 4n+1 frames.
-        frames = max(5, 4 * round((raw - 1) / 4) + 1)
-    frames = int(frames)
-    if frames < 5 or (frames - 1) % 4 != 0:
-        raise ValueError(f"Scene {scene.get('id', position+1)}: frames must be 4n+1 (e.g. 49, 65, 81); got {frames}")
+    fps = resolve_fps(scene, settings)
+    frames, _ = resolve_frames(scene, settings, fps)
     wf['16']['inputs']['length'] = frames
     wf['20']['inputs']['fps'] = fps
     wf['22']['inputs']['batch_index'] = frames - 1
@@ -177,16 +235,33 @@ def set_scene_parameters(
     return wf, frames, fps
 
 
-def run_scene(base_url, workflow, scene, settings, position, input_path, dirs, con, uploaded_face_image=None):
+def run_scene(
+    base_url,
+    workflow,
+    scene,
+    settings,
+    position,
+    input_path,
+    dirs,
+    con,
+    uploaded_face_image=None,
+    uploaded_master_image=None,
+):
     sid = str(scene.get('id', position + 1))
     uploaded = comfy_upload(base_url, input_path, subfolder='wan_queue_inputs')
     wf, frames, fps = set_scene_parameters(
-        workflow, scene, settings, uploaded, position, uploaded_face_image=uploaded_face_image
+        workflow,
+        scene,
+        settings,
+        uploaded,
+        position,
+        uploaded_face_image=uploaded_face_image,
+        uploaded_master_image=uploaded_master_image,
     )
     client_id = str(uuid.uuid4())
     prompt_id = submit_prompt(base_url, wf, client_id)
-    con.execute("UPDATE scenes SET status='running',prompt_id=?,input_image=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
-                (prompt_id, str(input_path), sid)); con.commit()
+    con.execute("UPDATE scenes SET status='running',prompt_id=?,input_image=?,frames=?,fps=?,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE scene_id=?",
+                (prompt_id, str(input_path), frames, fps, sid)); con.commit()
     logging.info('Scene %s submitted | prompt_id=%s | %s frames @ %s fps', sid, prompt_id, frames, fps)
     history = wait_history(base_url, prompt_id, int(settings.get('poll_seconds', 3)), int(settings.get('timeout_seconds', 7200)))
     outputs = history.get('outputs', {})
@@ -237,6 +312,7 @@ def main():
     ap.add_argument('--scenes', default=None, help='Override scenes JSON path')
     ap.add_argument('--initial-image', default=None, help='Override initial character image')
     ap.add_argument('--face-image', default=None, help='Override dedicated Face Reference image (Node 25; defaults to initial image)')
+    ap.add_argument('--reference-master', default=None, help='Override dedicated Reference Master image (Node 30; defaults to initial image)')
     ap.add_argument('--retry-failed', action='store_true', help='Retry scenes marked failed')
     ap.add_argument('--only-scene', default=None, help='Run only this scene ID (input image will be initial image unless its prior scene is completed)')
     ap.add_argument('--no-concat', action='store_true')
@@ -250,6 +326,8 @@ def main():
     initial_path = resolve_cfg_path(args.initial_image or config['initial_image'], config_dir)
     face_raw = args.face_image or config.get('face_reference_image') or ''
     face_path = resolve_cfg_path(face_raw, config_dir) if str(face_raw).strip() else None
+    master_raw = args.reference_master or config.get('reference_master_image') or ''
+    master_path = resolve_cfg_path(master_raw, config_dir) if str(master_raw).strip() else None
     dirs = {k: resolve_cfg_path(v, config_dir) for k, v in config['paths'].items()}
     for p in dirs.values(): p.mkdir(parents=True, exist_ok=True)
     setup_logging(dirs['logs'])
@@ -261,15 +339,39 @@ def main():
     if not scenes: raise ValueError('No scenes found in scenes JSON.')
     for i,s in enumerate(scenes):
         if 'prompt' not in s: raise ValueError(f'Scene at position {i+1} has no prompt.')
+    # Validate frames/fps for every scene up front and log the plan.
+    total_seconds = 0.0
+    for i, s in enumerate(scenes):
+        s_fps = resolve_fps(s, settings)
+        s_frames, source = resolve_frames(s, settings, s_fps)
+        total_seconds += s_frames / s_fps
+        logging.info('Plan scene %s: %d frames @ %d fps (%.2fs) [%s]',
+                     s.get('id', i+1), s_frames, s_fps, s_frames / s_fps, source)
+    logging.info('Plan total: %d scenes, ~%.1fs of video', len(scenes), total_seconds)
     # Check ComfyUI is reachable before modifying queue state.
     r = requests.get(base_url + '/system_stats', timeout=15); r.raise_for_status()
+    uploaded_cache: dict[Path, str] = {}
+
+    def upload_once(path: Path) -> str:
+        resolved = path.resolve()
+        if resolved not in uploaded_cache:
+            uploaded_cache[resolved] = comfy_upload(base_url, resolved, subfolder='wan_queue_inputs')
+        return uploaded_cache[resolved]
+
     uploaded_face_image = None
     if '25' in workflow and workflow['25'].get('class_type') == 'LoadImage':
         ref_img = face_path if (face_path and face_path.exists()) else initial_path
         if face_path and not face_path.exists():
             logging.warning('Face reference image not found (%s); falling back to initial image: %s', face_path, initial_path)
-        uploaded_face_image = comfy_upload(base_url, ref_img, subfolder='wan_queue_inputs')
+        uploaded_face_image = upload_once(ref_img)
         logging.info('Face Reference (Node 25) active -> %s (uploaded as %s)', ref_img, uploaded_face_image)
+    uploaded_master_image = None
+    if '30' in workflow and workflow['30'].get('class_type') == 'LoadImage':
+        master_img = master_path if (master_path and master_path.exists()) else initial_path
+        if master_path and not master_path.exists():
+            logging.warning('Reference Master image not found (%s); falling back to initial image: %s', master_path, initial_path)
+        uploaded_master_image = upload_once(master_img)
+        logging.info('Reference Master (Node 30) active -> %s (uploaded as %s)', master_img, uploaded_master_image)
     con = db_connect(resolve_cfg_path(config['database'], config_dir))
     sync_scenes(con, scenes)
     scene_by_id = {str(s.get('id', i+1)): (i,s) for i,s in enumerate(scenes)}
@@ -299,7 +401,18 @@ def main():
             if prior and prior[0] == 'completed' and prior[1] and Path(prior[1]).exists():
                 input_image = Path(prior[1]); break
         try:
-            run_scene(base_url, workflow, scene, settings, i, input_image, dirs, con, uploaded_face_image=uploaded_face_image)
+            run_scene(
+                base_url,
+                workflow,
+                scene,
+                settings,
+                i,
+                input_image,
+                dirs,
+                con,
+                uploaded_face_image=uploaded_face_image,
+                uploaded_master_image=uploaded_master_image,
+            )
         except KeyboardInterrupt:
             logging.warning('Interrupted. Completed scenes are saved; rerun the same command to resume.')
             con.close(); return
