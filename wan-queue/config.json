@@ -5,7 +5,7 @@
   "workflow": "workflows/wan_api.json",
   "scenes_file": "prompts/scenes.json",
   "initial_image": "input/character_original.png",
-  "face_reference_image": "",
+  "face_reference_image": "input/face_reference.png",
   "reference_master_image": "",
   "database": "database/queue.db",
   "paths": {
