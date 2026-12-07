@@ -6,7 +6,7 @@
   "scenes_file": "prompts/scenes.json",
   "initial_image": "input/character_original.png",
   "face_reference_image": "input/face_reference.png",
-  "reference_master_image": "",
+  "reference_master_image": "input/character_original.png",
   "database": "database/queue.db",
   "paths": {
     "frames": "frames",
