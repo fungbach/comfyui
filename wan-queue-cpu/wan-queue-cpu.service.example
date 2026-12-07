@@ -1,0 +1,27 @@
+# Example Ubuntu systemd unit for unattended 24/7 CPU queue execution
+# Install:
+#   sudo cp wan-queue-cpu.service.example /etc/systemd/system/wan-queue-cpu.service
+#   sudo nano /etc/systemd/system/wan-queue-cpu.service   # update User & paths
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wan-queue-cpu
+#   journalctl -u wan-queue-cpu -f
+
+[Unit]
+Description=Wan 2.2 Sequential Queue Runner (Ubuntu CPU-Only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/comfyui/wan-queue-cpu
+Environment=MALLOC_ARENA_MAX=2
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ubuntu/comfyui/wan-queue-cpu/.venv/bin/python /home/ubuntu/comfyui/wan-queue-cpu/wan_queue_runner_cpu.py --config /home/ubuntu/comfyui/wan-queue-cpu/config_cpu.json
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

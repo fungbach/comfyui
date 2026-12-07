@@ -1,0 +1,484 @@
+{
+  "1": {
+    "inputs": {
+      "unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model (High Noise 14B — CPU Safe default dtype)"
+    }
+  },
+  "2": {
+    "inputs": {
+      "unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model (Low Noise 14B — CPU Safe default dtype)"
+    }
+  },
+  "3": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "cpu"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP (UMT5-XXL — Forced CPU Device)"
+    }
+  },
+  "4": {
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE (Wan 2.1 VAE)"
+    }
+  },
+  "5": {
+    "inputs": {
+      "lora_name": "NSFW-22-H-e8.safetensors",
+      "strength_model": 0.9,
+      "model": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "General NSFW LoRA — High Noise (NSFW-22-H-e8, 0.90)"
+    }
+  },
+  "6": {
+    "inputs": {
+      "lora_name": "NSFW-22-L-e8.safetensors",
+      "strength_model": 0.85,
+      "model": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "General NSFW LoRA — Low Noise (NSFW-22-L-e8, 0.85)"
+    }
+  },
+  "7": {
+    "inputs": {
+      "shift": 5,
+      "model": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3 (High, Shift 5.0)"
+    }
+  },
+  "8": {
+    "inputs": {
+      "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+      "strength_model": 0.85,
+      "model": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LightX2V 4-Step LoRA (Low ONLY, 0.85)"
+    }
+  },
+  "9": {
+    "inputs": {
+      "model": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "CFGZeroStar",
+    "_meta": {
+      "title": "CFGZeroStar (High — Face & Skin Color Lock)"
+    }
+  },
+  "10": {
+    "inputs": {
+      "shift": 5,
+      "model": [
+        "8",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3 (Low, Shift 5.0)"
+    }
+  },
+  "11": {
+    "inputs": {
+      "text": "face morphing, changing identity, different person, face swap, age change, altered facial structure, distorted facial features, asymmetric eyes, crossed eyes, melting eyes, warped mouth, deformed teeth, distorted nose, unnatural jawline, sudden head turn, sharp head turn, extreme side profile, face obscured, hair covering eyes, hands covering face, motion blur on face, blurry face, out of focus, deformed body, warped proportions, stretched limbs, extra limbs, missing limbs, extra fingers, bad hands, fused fingers, bad anatomy, mutated anatomy, unnatural skin folds, waxy plastic skin, over-smoothed skin, censored, mosaic, pixelation, censor bar, black bar, rapid chaotic motion, fast jerky movement, erratic camera shake, color shift, exposure shift, lighting flicker, flickering, ghosting, low quality, jpeg artifacts, static frozen frame, watermark, text",
+      "clip": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative Prompt (Face Lock, Anti-Morph/Occlusion/Censor)"
+    }
+  },
+  "12": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Input Image (Original Ref OR Previous Last Frame PNG)"
+    }
+  },
+  "13": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 0.25,
+      "resolution_steps": 16,
+      "image": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "Scale CPU Default (Lanczos, 0.25MP ~360p/384p; set 0.39 for 480p)"
+    }
+  },
+  "14": {
+    "inputs": {
+      "image": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "Auto Aspect Ratio (W x H)"
+    }
+  },
+  "15": {
+    "inputs": {
+      "text": "nsfwsks, The girl smiled gently toward the camera.",
+      "clip": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "16": {
+    "inputs": {
+      "width": [
+        "14",
+        0
+      ],
+      "height": [
+        "14",
+        1
+      ],
+      "length": 33,
+      "batch_size": 1,
+      "positive": [
+        "15",
+        0
+      ],
+      "negative": [
+        "11",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "start_image": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "WanImageToVideo",
+    "_meta": {
+      "title": "WanImageToVideo (33f = 2.06s @ 16fps CPU default)"
+    }
+  },
+  "17": {
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": 1001,
+      "steps": 14,
+      "cfg": 3.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 5,
+      "return_with_leftover_noise": "enable",
+      "model": [
+        "9",
+        0
+      ],
+      "positive": [
+        "16",
+        0
+      ],
+      "negative": [
+        "16",
+        1
+      ],
+      "latent_image": [
+        "16",
+        2
+      ]
+    },
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "High Noise Base + NSFW-H (0->5/14, CFG 3.5)"
+    }
+  },
+  "18": {
+    "inputs": {
+      "add_noise": "disable",
+      "noise_seed": 0,
+      "steps": 14,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 5,
+      "end_at_step": 10000,
+      "return_with_leftover_noise": "disable",
+      "model": [
+        "10",
+        0
+      ],
+      "positive": [
+        "16",
+        0
+      ],
+      "negative": [
+        "16",
+        1
+      ],
+      "latent_image": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "Low Noise LightX2V + NSFW-L (5->14/14, CFG 1.0)"
+    }
+  },
+  "19": {
+    "inputs": {
+      "samples": [
+        "18",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "25": {
+    "inputs": {
+      "image": "face_reference.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Face Reference (Optional — Auto-bypassed if ReActor disabled/missing)"
+    }
+  },
+  "26": {
+    "inputs": {
+      "input_faces_order": "large-small",
+      "input_faces_index": "0",
+      "detect_gender_input": "no",
+      "source_faces_order": "large-small",
+      "source_faces_index": "0",
+      "detect_gender_source": "no",
+      "console_log_level": 1,
+      "restore_swapped_only": true
+    },
+    "class_type": "ReActorOptions",
+    "_meta": {
+      "title": "ReActor Options (CPU ONNX)"
+    }
+  },
+  "27": {
+    "inputs": {
+      "enabled": false,
+      "boost_model": "GPEN-BFR-512.onnx",
+      "interpolation": "Bicubic",
+      "visibility": 0.85,
+      "codeformer_weight": 0.5,
+      "restore_with_main_after": false
+    },
+    "class_type": "ReActorFaceBoost",
+    "_meta": {
+      "title": "ReActor Face Booster (OFF on CPU)"
+    }
+  },
+  "28": {
+    "inputs": {
+      "enabled": true,
+      "swap_model": "inswapper_128.onnx",
+      "facedetection": "retinaface_resnet50",
+      "face_restore_model": "GPEN-BFR-512.onnx",
+      "face_restore_visibility": 0.85,
+      "codeformer_weight": 0.5,
+      "input_image": [
+        "19",
+        0
+      ],
+      "source_image": [
+        "25",
+        0
+      ],
+      "options": [
+        "26",
+        0
+      ],
+      "face_boost": [
+        "27",
+        0
+      ]
+    },
+    "class_type": "ReActorFaceSwapOpt",
+    "_meta": {
+      "title": "ReActor Fast Face Swap [OPTIONS] (Auto-bypassed if disabled/missing)"
+    }
+  },
+  "29": {
+    "inputs": {
+      "trigger": [
+        "28",
+        0
+      ]
+    },
+    "class_type": "ReActorUnload",
+    "_meta": {
+      "title": "Unload ReActor Models (Free RAM on CPU)"
+    }
+  },
+  "30": {
+    "inputs": {
+      "image": "character_original.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Reference Master (Auto-bypassed if ColorMatch disabled/missing)"
+    }
+  },
+  "31": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 0.25,
+      "resolution_steps": 16,
+      "image": [
+        "30",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "Scale Reference Master (CPU ColorMatch Anchor)"
+    }
+  },
+  "32": {
+    "inputs": {
+      "image_ref": [
+        "31",
+        0
+      ],
+      "image_target": [
+        "29",
+        0
+      ],
+      "method": "mkl",
+      "strength": 0.75,
+      "multithread": false
+    },
+    "class_type": "ColorMatch",
+    "_meta": {
+      "title": "Color Match to Reference Master (Single-Thread CPU Safe)"
+    }
+  },
+  "20": {
+    "inputs": {
+      "fps": 16,
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "32",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video (16 FPS)"
+    }
+  },
+  "21": {
+    "inputs": {
+      "filename_prefix": "video/wan_queue_cpu/scene",
+      "format": "auto",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "22": {
+    "inputs": {
+      "batch_index": 32,
+      "length": 1,
+      "image": [
+        "32",
+        0
+      ]
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": {
+      "title": "Extract Last Frame (idx = frames - 1)"
+    }
+  },
+  "23": {
+    "inputs": {
+      "filename_prefix": "last_frame/wan_queue_cpu/scene",
+      "images": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Last Frame PNG"
+    }
+  }
+}

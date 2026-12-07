@@ -1,0 +1,49 @@
+{
+  "comfyui": {
+    "base_url": "http://127.0.0.1:8188"
+  },
+  "workflow": "workflows/wan_api_cpu.json",
+  "scenes_file": "prompts/scenes.json",
+  "initial_image": "input/character_original.png",
+  "face_reference_image": "",
+  "reference_master_image": "",
+  "database": "database/queue_cpu.db",
+  "paths": {
+    "frames": "frames",
+    "videos": "videos",
+    "logs": "logs",
+    "output": "output"
+  },
+  "defaults": {
+    "frames": 33,
+    "fps": 16,
+    "base_seed": 1001,
+    "color_match_method": "mkl",
+    "color_match_strength": 0.75,
+    "poll_seconds": 10,
+    "timeout_seconds": 0,
+    "prompt_prefix": "nsfwsks, Photorealistic cinematic video. ",
+    "prompt_suffix": " Natural skin texture, consistent lighting, smooth stabilized camera, crisp focus on the face."
+  },
+  "cpu": {
+    "force_clip_cpu": true,
+    "safe_weight_dtype": "default",
+    "enable_reactor": true,
+    "enable_color_match": true,
+    "color_match_multithread": false,
+    "megapixels": 0.25,
+    "steps": 14,
+    "high_end_step": 5,
+    "cfg_high": 3.5,
+    "apply_settings_negative_prompt": false,
+    "heartbeat_seconds": 60,
+    "max_poll_errors": 12,
+    "cooldown_seconds": 5,
+    "min_available_ram_gb": 8,
+    "resume_running": true,
+    "ffmpeg_reencode_fallback": true,
+    "ffmpeg_threads": 0
+  },
+  "final_video_name": "final_cpu.mp4",
+  "ffmpeg": "ffmpeg"
+}

@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "frames": 33,
+    "fps": 16
+  },
+  "scenes": [
+    {
+      "id": "001",
+      "prompt": "Static tripod medium shot, the subject looks calmly toward the camera and gently smiles."
+    },
+    {
+      "id": "002",
+      "prompt": "Static tripod medium shot, the subject slowly turns her head slightly to the side while keeping eye contact."
+    },
+    {
+      "id": "003",
+      "prompt": "Static tripod medium shot, the subject shifts posture slightly with natural breathing and relaxed expression."
+    }
+  ]
+}

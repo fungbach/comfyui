@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+ComfyUI/
+videos/*
+!videos/.gitkeep
+frames/*
+!frames/.gitkeep
+logs/*
+!logs/.gitkeep
+output/*
+!output/.gitkeep
+database/*.db
+database/*.lock
+*.log
+*.pid
