@@ -281,7 +281,7 @@ def resolve_frames(
         if not is_seconds and frames != int(round(raw)):
             logging.warning('Scene %s: %s=%s is not 4n+1 -> snapped to %d', sid, source, value, frames)
         return frames, source
-    return 33, 'cpu_fallback'
+    return 25, 'cpu_fallback'
 
 
 # ---------------------------------------------------------------------------
@@ -565,6 +565,13 @@ def prepare_cpu_workflow_template(
     if has_reactor_nodes:
         if want_reactor and reactor_installed:
             features['reactor_active'] = True
+            if 'inputs' in wf['28']:
+                fd = cpu_cfg.get('reactor_facedetection')
+                if _is_set(fd):
+                    wf['28']['inputs']['facedetection'] = str(fd)
+                fr = cpu_cfg.get('reactor_face_restore')
+                if _is_set(fr):
+                    wf['28']['inputs']['face_restore_model'] = str(fr)
         else:
             reason = 'disabled by config/CLI' if not want_reactor else 'ReActorFaceSwapOpt not installed in ComfyUI'
             logging.info('CPU adapt: Bypassing ReActor nodes (25-29) [%s]; rewiring directly from Node 19 (VAEDecode).', reason)
@@ -645,7 +652,10 @@ def set_scene_parameters(
             if nid in wf and wf[nid].get('class_type') == 'ImageScaleToTotalPixels' and 'inputs' in wf[nid]:
                 wf[nid]['inputs']['megapixels'] = mp_val
 
-    # Optional steps / CFG overrides (Nodes 17 & 18) for faster CPU iteration
+    # Optional steps / CFG overrides (supports single-stage KSampler & dual-stage KSamplerAdvanced)
+    sampler_node = wf.get('17', {})
+    is_single_sampler = sampler_node.get('class_type') == 'KSampler' or '18' not in wf
+
     steps_from_scene = _is_set(scene.get('steps'))
     steps_from_cli = _is_set(cli_overrides.get('steps'))
     steps_raw = (
@@ -653,49 +663,64 @@ def set_scene_parameters(
         if steps_from_scene
         else (cli_overrides.get('steps') if steps_from_cli else cpu_cfg.get('steps'))
     )
-    high_from_scene = _is_set(scene.get('high_end_step'))
-    high_from_cli = _is_set(cli_overrides.get('high_end_step'))
-    # Only inherit cpu_cfg.high_end_step if steps was not overridden at a higher precedence level.
-    if high_from_scene:
-        high_end_raw = scene.get('high_end_step')
-    elif high_from_cli:
-        high_end_raw = cli_overrides.get('high_end_step')
-    elif not (steps_from_scene or steps_from_cli):
-        high_end_raw = cpu_cfg.get('high_end_step')
-    else:
-        high_end_raw = None
 
     effective_steps: int | None = None
     if _is_set(steps_raw):
         effective_steps = int(steps_raw)
-        if effective_steps < 2:
-            raise ValueError(f'Scene {sid}: steps must be >= 2; got {steps_raw!r}')
+        min_steps = 1 if is_single_sampler else 2
+        if effective_steps < min_steps:
+            raise ValueError(f'Scene {sid}: steps must be >= {min_steps}; got {steps_raw!r}')
         if '17' in wf and 'inputs' in wf['17']:
             wf['17']['inputs']['steps'] = effective_steps
-        if '18' in wf and 'inputs' in wf['18']:
+        if not is_single_sampler and '18' in wf and 'inputs' in wf['18']:
             wf['18']['inputs']['steps'] = effective_steps
-        # If high_end_step wasn't explicitly set for this override, scale proportionally (5/14 ~= 36%).
-        if not _is_set(high_end_raw):
+
+    if not is_single_sampler:
+        high_from_scene = _is_set(scene.get('high_end_step'))
+        high_from_cli = _is_set(cli_overrides.get('high_end_step'))
+        # Only inherit cpu_cfg.high_end_step if steps was not overridden at a higher precedence level.
+        if high_from_scene:
+            high_end_raw = scene.get('high_end_step')
+        elif high_from_cli:
+            high_end_raw = cli_overrides.get('high_end_step')
+        elif not (steps_from_scene or steps_from_cli):
+            high_end_raw = cpu_cfg.get('high_end_step')
+        else:
+            high_end_raw = None
+
+        if effective_steps is not None and not _is_set(high_end_raw):
             auto_split = max(1, min(effective_steps - 1, int(round(effective_steps * (5.0 / 14.0)))))
             if '17' in wf and 'inputs' in wf['17']:
                 wf['17']['inputs']['end_at_step'] = auto_split
             if '18' in wf and 'inputs' in wf['18']:
                 wf['18']['inputs']['start_at_step'] = auto_split
-    if _is_set(high_end_raw):
-        split_val = int(high_end_raw)
-        if split_val < 1:
-            raise ValueError(f'Scene {sid}: high_end_step must be >= 1; got {high_end_raw!r}')
-        if effective_steps is not None and split_val >= effective_steps:
-            split_val = max(1, effective_steps - 1)
-            logging.warning('Scene %s: clamped high_end_step to %d (steps=%d)', sid, split_val, effective_steps)
-        if '17' in wf and 'inputs' in wf['17']:
-            wf['17']['inputs']['end_at_step'] = split_val
-        if '18' in wf and 'inputs' in wf['18']:
-            wf['18']['inputs']['start_at_step'] = split_val
+        elif _is_set(high_end_raw):
+            split_val = int(high_end_raw)
+            if split_val < 1:
+                raise ValueError(f'Scene {sid}: high_end_step must be >= 1; got {high_end_raw!r}')
+            if effective_steps is not None and split_val >= effective_steps:
+                split_val = max(1, effective_steps - 1)
+                logging.warning('Scene %s: clamped high_end_step to %d (steps=%d)', sid, split_val, effective_steps)
+            if '17' in wf and 'inputs' in wf['17']:
+                wf['17']['inputs']['end_at_step'] = split_val
+            if '18' in wf and 'inputs' in wf['18']:
+                wf['18']['inputs']['start_at_step'] = split_val
 
-    cfg_high = scene.get('cfg_high') if _is_set(scene.get('cfg_high')) else cpu_cfg.get('cfg_high')
-    if _is_set(cfg_high) and '17' in wf and 'inputs' in wf['17']:
-        wf['17']['inputs']['cfg'] = float(cfg_high)
+    cfg_raw = (
+        scene.get('cfg')
+        if _is_set(scene.get('cfg'))
+        else (
+            cli_overrides.get('cfg')
+            if _is_set(cli_overrides.get('cfg'))
+            else (
+                scene.get('cfg_high')
+                if _is_set(scene.get('cfg_high'))
+                else (cpu_cfg.get('cfg') if _is_set(cpu_cfg.get('cfg')) else cpu_cfg.get('cfg_high'))
+            )
+        )
+    )
+    if _is_set(cfg_raw) and '17' in wf and 'inputs' in wf['17']:
+        wf['17']['inputs']['cfg'] = float(cfg_raw)
 
     # Positive prompt (Node 15)
     prefix = str(scene.get('prompt_prefix', settings.get('prompt_prefix', '')))
@@ -716,12 +741,16 @@ def set_scene_parameters(
     wf['20']['inputs']['fps'] = fps
     wf['22']['inputs']['batch_index'] = frames - 1
 
-    # Seed
+    # Seed (KSampler uses 'seed', KSamplerAdvanced uses 'noise_seed')
     if 'seed' in scene and _is_set(scene['seed']):
         seed = int(scene['seed'])
     else:
         seed = int(settings.get('base_seed', 1001)) + position
-    wf['17']['inputs']['noise_seed'] = seed
+    if '17' in wf and 'inputs' in wf['17']:
+        if wf['17'].get('class_type') == 'KSampler' or 'seed' in wf['17']['inputs']:
+            wf['17']['inputs']['seed'] = seed
+        else:
+            wf['17']['inputs']['noise_seed'] = seed
 
     # Unique output prefixes
     safe_id = ''.join(c if c.isalnum() or c in '-_' else '_' for c in sid)
@@ -899,9 +928,10 @@ def run_scene_cpu(
 
     mp_info = wf.get('13', {}).get('inputs', {}).get('megapixels', '?')
     steps_info = wf.get('17', {}).get('inputs', {}).get('steps', '?')
+    cfg_info = wf.get('17', {}).get('inputs', {}).get('cfg', '?')
     logging.info(
-        'Scene %s submitted (CPU) | prompt_id=%s | %d frames @ %d fps | mp=%s | steps=%s',
-        sid, prompt_id, frames, fps, mp_info, steps_info,
+        'Scene %s submitted (CPU) | prompt_id=%s | %d frames @ %d fps | mp=%s | steps=%s | cfg=%s',
+        sid, prompt_id, frames, fps, mp_info, steps_info, cfg_info,
     )
 
     history, elapsed = wait_history_cpu(
@@ -992,11 +1022,13 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument('--initial-image', default=None, help='Override initial character image')
     ap.add_argument('--face-image', default=None, help='Override Face Reference image (Node 25)')
     ap.add_argument('--reference-master', default=None, help='Override Reference Master image (Node 30)')
-    ap.add_argument('--megapixels', type=float, default=None, help='Override scale megapixels (e.g. 0.25 for ~360p, 0.39 for 480p)')
-    ap.add_argument('--frames', type=int, default=None, help='Override default frames (4n+1, e.g. 17, 33, 49) for scenes without explicit frames')
-    ap.add_argument('--steps', type=int, default=None, help='Override KSampler total steps (e.g. 8, 10, 14)')
-    ap.add_argument('--high-end-step', type=int, default=None, help='Override High->Low handoff step')
+    ap.add_argument('--megapixels', type=float, default=None, help='Override scale megapixels (e.g. 0.16 ultra-fast, 0.25 fast CPU, 0.39 480p)')
+    ap.add_argument('--frames', type=int, default=None, help='Override default frames (4n+1, e.g. 17, 25, 33, 49) for scenes without explicit frames')
+    ap.add_argument('--steps', type=int, default=None, help='Override KSampler total steps (default: 4 for 5B-Turbo)')
+    ap.add_argument('--cfg', type=float, default=None, help='Override KSampler CFG scale (default: 1.0 for 4-step Turbo — zero negative pass)')
+    ap.add_argument('--high-end-step', type=int, default=None, help='Override High->Low handoff step (only for dual-stage KSamplerAdvanced workflows)')
     ap.add_argument('--no-reactor', action='store_true', help='Bypass ReActor face swap nodes (25-29) to save CPU & RAM')
+    ap.add_argument('--no-face-restore', action='store_true', help='Keep Codeberg ReActor face swap ON but set face_restore_model=none for faster CPU')
     ap.add_argument('--no-color-match', action='store_true', help='Bypass ColorMatch nodes (30-32) to save CPU & RAM')
     ap.add_argument('--timeout', type=int, default=None, help='Per-scene timeout in seconds (0 = unlimited, recommended on CPU)')
     ap.add_argument('--poll-seconds', type=int, default=None, help='Seconds between /history polls (default: 10)')
@@ -1035,6 +1067,8 @@ def main() -> None:
     cpu_cfg = dict(config.get('cpu', {}))
     if args.heartbeat_seconds is not None:
         cpu_cfg['heartbeat_seconds'] = args.heartbeat_seconds
+    if args.no_face_restore:
+        cpu_cfg['reactor_face_restore'] = 'none'
 
     scene_doc = load_json(scenes_path)
     scenes = scene_doc.get('scenes', [])
@@ -1049,6 +1083,7 @@ def main() -> None:
         'megapixels': args.megapixels,
         'frames': args.frames,
         'steps': args.steps,
+        'cfg': args.cfg,
         'high_end_step': args.high_end_step,
     }
 
@@ -1104,12 +1139,14 @@ def main() -> None:
         disable_color_match_cli=args.no_color_match,
     )
     logging.info(
-        'Workflow ready: %s | ReActor=%s | ColorMatch=%s | megapixels=%s | steps=%s',
+        'Workflow ready: %s | sampler=%s | ReActor=%s | ColorMatch=%s | megapixels=%s | steps=%s | cfg=%s',
         workflow_path.name,
+        workflow.get('17', {}).get('class_type', '?'),
         'ON' if features['reactor_active'] else 'OFF',
         'ON' if features['color_match_active'] else 'OFF',
         args.megapixels if _is_set(args.megapixels) else cpu_cfg.get('megapixels', workflow.get('13', {}).get('inputs', {}).get('megapixels')),
         args.steps if _is_set(args.steps) else cpu_cfg.get('steps', workflow.get('17', {}).get('inputs', {}).get('steps')),
+        args.cfg if _is_set(args.cfg) else cpu_cfg.get('cfg', workflow.get('17', {}).get('inputs', {}).get('cfg')),
     )
 
     # Verify required workflow nodes exist in ComfyUI
@@ -1141,9 +1178,29 @@ def main() -> None:
 
         uploaded_face_image = None
         if features['reactor_active'] and '25' in workflow and workflow['25'].get('class_type') == 'LoadImage':
-            ref_img = face_path if (face_path and face_path.exists()) else initial_path
-            if face_path and not face_path.exists():
-                logging.warning('Face reference image not found (%s); falling back to initial image: %s', face_path, initial_path)
+            ref_img = None
+            if face_path:
+                if face_path.exists():
+                    ref_img = face_path
+                else:
+                    logging.warning('Face reference image not found (%s); checking default face_reference files / falling back to initial image.', face_path)
+            if ref_img is None:
+                wf_face_name = Path(str(workflow['25'].get('inputs', {}).get('image', 'face_reference.png'))).name
+                candidates = [
+                    initial_path.parent / wf_face_name,
+                    initial_path.parent / 'face_reference.png',
+                    initial_path.parent / 'face_reference.jpg',
+                    initial_path.parent / 'face_reference.jpeg',
+                    initial_path.parent / 'face_reference.webp',
+                    config_dir / 'input' / wf_face_name,
+                    config_dir / 'input' / 'face_reference.png',
+                ]
+                for cand in candidates:
+                    if cand.exists() and cand.is_file():
+                        ref_img = cand.resolve()
+                        break
+            if ref_img is None:
+                ref_img = initial_path
             uploaded_face_image = upload_once(ref_img)
             logging.info('Face Reference (Node 25) active -> %s (uploaded as %s)', ref_img, uploaded_face_image)
 

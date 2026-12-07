@@ -360,9 +360,30 @@ def main():
 
     uploaded_face_image = None
     if '25' in workflow and workflow['25'].get('class_type') == 'LoadImage':
-        ref_img = face_path if (face_path and face_path.exists()) else initial_path
-        if face_path and not face_path.exists():
-            logging.warning('Face reference image not found (%s); falling back to initial image: %s', face_path, initial_path)
+        ref_img = None
+        if face_path:
+            if face_path.exists():
+                ref_img = face_path
+            else:
+                logging.warning('Face reference image not found (%s); checking default face_reference files / falling back to initial image.', face_path)
+        if ref_img is None:
+            # Auto-detect dedicated face_reference image next to initial_image or in input/ before falling back.
+            wf_face_name = Path(str(workflow['25'].get('inputs', {}).get('image', 'face_reference.png'))).name
+            candidates = [
+                initial_path.parent / wf_face_name,
+                initial_path.parent / 'face_reference.png',
+                initial_path.parent / 'face_reference.jpg',
+                initial_path.parent / 'face_reference.jpeg',
+                initial_path.parent / 'face_reference.webp',
+                config_dir / 'input' / wf_face_name,
+                config_dir / 'input' / 'face_reference.png',
+            ]
+            for cand in candidates:
+                if cand.exists() and cand.is_file():
+                    ref_img = cand.resolve()
+                    break
+        if ref_img is None:
+            ref_img = initial_path
         uploaded_face_image = upload_once(ref_img)
         logging.info('Face Reference (Node 25) active -> %s (uploaded as %s)', ref_img, uploaded_face_image)
     uploaded_master_image = None

@@ -1,148 +1,126 @@
-# wan-queue-cpu — Wan 2.2 Queue Runner dành riêng cho Ubuntu CPU (không GPU)
+# wan-queue-cpu — Wan 2.2 TI2V-5B-Turbo (4 Bước) + Codeberg ReActor cho Ubuntu CPU (không GPU)
 
-Bản tách riêng của `wan-queue` được tối ưu cho **máy chủ / VPS / PC chạy Ubuntu chỉ có CPU (không có GPU NVIDIA/CUDA)**, hỗ trợ cả 2 chế độ:
-1. **Local CPU ComfyUI**: Chạy ComfyUI trực tiếp bằng `--cpu` ngay trên Ubuntu (PyTorch CPU + `onnxruntime` CPU).
-2. **Runner-Only (nhẹ)**: Chạy `wan_queue_runner_cpu.py` trên Ubuntu CPU để điều khiển một máy ComfyUI ở nơi khác (LAN / tunnel).
+Bản tách riêng của `wan-queue` tối ưu tốc độ tối đa cho **máy Ubuntu chỉ có CPU (không có GPU NVIDIA/CUDA)**, kết hợp **Wan 2.2 TI2V-5B-Turbo (4 bước, CFG 1.0)** và **Codeberg ReActor v0.7.1+ Uncensored (ONNX CPU + `retinaface_mobile0.25`)**.
 
 ---
 
-## 1. Khác biệt so với bản GPU (`wan-queue/`)
+## 1. Tại sao bản này nhanh nhất có thể trên CPU mà vẫn khóa mặt?
 
-| Hạng mục | Bản GPU (`wan-queue/`) | Bản Ubuntu CPU (`wan-queue-cpu/`) |
+| Tối ưu | Bản GPU (`wan-queue/`) | Bản Ubuntu CPU (`wan-queue-cpu/`) |
 |---|---|---|
-| Timeout mỗi scene | 7200s (2 giờ) — dễ timeout khi chạy CPU | **`0` (không giới hạn)** mặc định |
-| Polling & Heartbeat | Poll mỗi 3s, im lặng khi đợi | Poll mỗi 10s + **heartbeat mỗi 60s** in thời gian chạy, trạng thái `/queue`, **RAM/Swap trống** & **CPU load** từ `/proc` |
-| Chịu lỗi HTTP tạm thời | Lỗi 1 lần là dừng | Retry tối đa 12 lần liên tiếp khi ComfyUI lag do 100% CPU; phát hiện sớm nếu ComfyUI bị Linux OOM killer giết |
-| Resume job đang chạy | Không nối lại `prompt_id` cũ | **Tự nối lại `prompt_id` đang chạy/vừa xong** trong SQLite nếu SSH rớt hoặc runner khởi động lại |
-| Chống chạy trùng | Không có | **PID lock (`fcntl.flock`)** tránh chạy 2 runner cùng lúc gây tràn RAM |
-| Tự thích nghi Workflow CPU | Giữ nguyên workflow GPU | Ép `CLIPLoader` chạy `cpu`, chặn `fp8_e4m3fn_fast` (chỉ chạy được trên CUDA), cho phép chỉnh nhanh `--megapixels`, `--frames`, `--steps`, và **tự động bỏ qua & nối dây lại** nếu tắt/thiếu ReActor hoặc ColorMatch |
-| Quản lý RAM giữa các scene | Chỉ gọi `/free` | Kiểm tra RAM + Swap trước mỗi scene, gọi `/free` + `cooldown_seconds`, tắt cache ComfyUI (`--cache-none`), `MALLOC_ARENA_MAX=2` |
-| Ghép video FFmpeg | Chỉ `-c copy` | Thử `-c copy`, nếu khác codec/stream tự fallback **re-encode CPU `libx264`** |
-| Cài đặt Ubuntu | Cài PyTorch CUDA + `onnxruntime-gpu` | Cài **PyTorch CPU-only** + **`onnxruntime` (CPU)**, không dính CUDA |
+| Diffusion Model | 2 model 14B MoE (~27 GiB) | **1 model duy nhất `Wan2_2-TI2V-5B-Turbo_fp16`** (~10.2 GiB) |
+| Số bước (Steps) | 14 bước (2 stage KSamplerAdvanced) | **4 bước** (1 stage `KSampler`, `euler` + `simple`) |
+| CFG Scale | CFG 3.5 (chạy 2 lượt positive + negative) | **CFG 1.0** (bỏ lượt negative → **nhanh gấp 2× mỗi step**) |
+| VAE | Wan 2.1 VAE (nén 8×8) | **Wan 2.2 VAE (nén 16×16×4)** → giảm **4× số token không gian**, giảm rất mạnh tải attention trên CPU |
+| Khóa khuôn mặt (Codeberg ReActor) | `retinaface_resnet50` (nặng, ~109 MB) + `onnxruntime-gpu` | **Codeberg ReActor (`ReActorFaceSwapOpt` + `ReActorOptions` + `ReActorUnload`)** dùng **`retinaface_mobile0.25`** (~1.7 MB, nhanh hơn 4–5× trên CPU) + `onnxruntime` CPU, tắt FaceBoost, có cờ `--no-face-restore` để tối đa tốc độ |
+| Độ phân giải & khung hình | 480p (0.39 MP), 49–81 frames | Mặc định **0.25 MP (~640×384 / 512×512, căn chia hết cho 32)**, **25 frames @ 16 fps** |
+| Timeout & Heartbeat | 7200s, poll 3s | **`0` (không giới hạn)**, poll 10s, heartbeat 60s in RAM/Swap/CPU load từ `/proc` |
+| Chống lỗi & Resume | Chưa nối lại job cũ | Tự retry lỗi HTTP tạm thời, tự nối lại `prompt_id` đang chạy trong SQLite, khóa đơn tiến trình `fcntl.flock` |
 
 ---
 
-## 2. Lưu ý thực tế về RAM & thời gian khi chạy Wan 2.2 14B trên CPU
+## 2. Danh sách Model tải về (~18.9 GiB tổng, tải tự động bằng `download_models_cpu.py`)
 
-- **RAM + Swap**: Hai model Wan 2.2 14B FP8 (~13.3 GiB mỗi bản) + UMT5-XXL (~6.3 GiB) khi nạp trên CPU cần **tối thiểu 32–48 GiB (RAM + Swap)** để không bị Linux OOM killer giết tiến trình.
-  - Nếu máy Ubuntu có ít RAM (ví dụ 16 GiB RAM), nên tạo thêm swapfile 32 GiB:
-    ```bash
-    sudo fallocate -l 32G /swapfile
-    sudo chmod 600 /swapfile
-    sudo mkswap /swapfile
-    sudo swapon /swapfile
-    ```
-- **Tốc độ CPU**: Chạy mô hình video 14B hoàn toàn trên CPU sẽ **rất chậm** (có thể mất nhiều giờ cho 1 scene). Nên:
-  - Test trước 1 scene ngắn & độ phân giải thấp (`--only-scene 001 --frames 17 --megapixels 0.20 --steps 8 --no-reactor`).
-  - Luôn chạy trong `tmux` hoặc `systemd` để không bị đứt khi tắt SSH.
+| Thành phần | Thư mục trong `ComfyUI/` | Tên file | Dung lượng |
+|---|---|---|---|
+| Diffusion Model (5B Turbo 4-step) | `models/diffusion_models/` | `Wan2_2-TI2V-5B-Turbo_fp16.safetensors` | ~10.2 GB |
+| Text Encoder (CLIP CPU) | `models/text_encoders/` | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | ~6.3 GB |
+| Wan 2.2 VAE (16×16×4) | `models/vae/` | `wan2.2_vae.safetensors` | ~1.4 GB |
+| ReActor Face Swap (Node 28) | `models/insightface/` | `inswapper_128.onnx` | ~529 MB |
+| ReActor Face Restore ONNX (Node 28) | `models/facerestore_models/` | `GPEN-BFR-512.onnx` | ~280 MB |
+| ReActor Face Analyzer | `models/insightface/models/buffalo_l/` | `buffalo_l` (`*.onnx`) | ~275 MB |
+| Fast CPU Face Detector (Node 28) | `models/facedetection/` | `detection_mobilenet0.25_Final.pth` | ~1.7 MB |
+
+> **Lưu ý RAM + Swap trên Ubuntu CPU**: Khuyến nghị tổng **RAM + Swap ≥ 24 GiB**:
+> ```bash
+> sudo fallocate -l 16G /swapfile
+> sudo chmod 600 /swapfile
+> sudo mkswap /swapfile
+> sudo swapon /swapfile
+> ```
 
 ---
 
 ## 3. Cài đặt trên Ubuntu
 
-### Cách A: Chạy trọn bộ ComfyUI CPU + Queue Runner ngay trên Ubuntu
+### Cách A: Trọn bộ ComfyUI CPU + 5B-Turbo 4 bước + Codeberg ReActor
 
 ```bash
 cd wan-queue-cpu
-chmod +x *.sh wan_queue_runner_cpu.py status.py
+chmod +x *.sh *.py
 
-# Cài đặt đầy đủ (PyTorch CPU, ComfyUI, ReActor CPU, KJNodes, tải model ~37 GiB)
+# Cài PyTorch CPU-only, ComfyUI, Codeberg ReActor (onnxruntime CPU) và tải model (~18.9 GiB)
 bash deploy_ubuntu_cpu.sh
 
-# Hoặc cài gọn không ReActor/KJNodes để nhẹ CPU & RAM nhất:
-bash deploy_ubuntu_cpu.sh --no-reactor --no-kjnodes
-
-# Hoặc bỏ qua bước tải model nếu đã có sẵn model:
+# Nếu đã có sẵn model, bỏ qua bước tải:
 bash deploy_ubuntu_cpu.sh --skip-models
 ```
 
-### Cách B: Chỉ cài Queue Runner trên Ubuntu CPU (kết nối ComfyUI từ xa)
+### Cách B: Chỉ cài Queue Runner (kết nối ComfyUI ở máy khác)
 
 ```bash
 cd wan-queue-cpu
-chmod +x *.sh wan_queue_runner_cpu.py status.py
+chmod +x *.sh *.py
 bash deploy_ubuntu_cpu.sh --runner-only
 ```
-Sau đó sửa `comfyui.base_url` trong `config_cpu.json` thành địa chỉ ComfyUI API (hoặc truyền `--base-url`).
 
 ---
 
 ## 4. Khởi chạy & sử dụng
 
-### Bước 1: Chuẩn bị ảnh đầu vào và kịch bản
+### Bước 1: Chuẩn bị ảnh gốc & kịch bản
 1. Đặt ảnh nhân vật gốc vào `input/character_original.png`.
-2. (Tùy chọn) Đặt ảnh khuôn mặt riêng vào `input/face_reference.png` và khai báo trong `config_cpu.json`.
+2. (Tùy chọn) Đặt ảnh chân dung rõ mặt vào `input/face_reference.png` và khai báo `face_reference_image` trong `config_cpu.json` (nếu bỏ trống sẽ tự lấy `character_original.png` cho Node 25).
 3. Chỉnh danh sách cảnh trong `prompts/scenes.json`.
 
-### Bước 2: Khởi chạy ComfyUI ở chế độ CPU (nếu chạy local)
+### Bước 2: Bật ComfyUI chế độ CPU
 
 ```bash
-# Chạy nền (tự set --cpu --cache-none, MALLOC_ARENA_MAX=2, nice=10, giới hạn số thread):
+# Mặc định (--cpu --cache-none, MALLOC_ARENA_MAX=2, nice=10, trừ 1 core cho SSH/OS):
 bash start_comfyui_cpu.sh --daemon
 
-# Nếu CPU đời cũ gặp lỗi dtype/NaN với FP8/BF16, thêm --fp32:
+# Nếu CPU hỗ trợ AVX-512 BF16 / AMX (Intel Xeon mới / AMD Zen 4+) để nhanh hơn và tốn ít RAM hơn:
+bash start_comfyui_cpu.sh --bf16 --daemon
+
+# Nếu CPU đời cũ gặp lỗi NaN/dtype, dùng --fp32:
 bash start_comfyui_cpu.sh --fp32 --daemon
 
-# Nếu muốn giới hạn số luồng CPU cụ thể (ví dụ 8 luồng):
-bash start_comfyui_cpu.sh --threads 8 --daemon
-
-# Xem log ComfyUI:
+# Xem log / Dừng ComfyUI:
 tail -f logs/comfyui_cpu.log
-
-# Dừng ComfyUI:
 bash stop_comfyui_cpu.sh
 ```
 
-### Bước 3: Kiểm tra trước khi chạy thật (`--dry-run`)
+### Bước 3: Kiểm tra trước khi chạy (`--dry-run`)
 
 ```bash
 bash run_queue_cpu.sh --dry-run
 ```
-Lệnh này kiểm tra kết nối ComfyUI, thiết bị CPU, danh sách node hiện có, RAM/Swap của Ubuntu và kế hoạch frames/fps mà không submit job.
 
 ### Bước 4: Chạy Queue Runner
 
-Khuyên dùng trong `tmux`:
-
 ```bash
+# Test nhanh nhất có thể (17 frames ~1s, 0.16MP ~480x320, 4 steps, CFG 1.0, giữ ReActor swap nhưng tắt restore):
+bash run_queue_cpu.sh --only-scene 001 --frames 17 --megapixels 0.16 --steps 4 --cfg 1.0 --no-face-restore
+
+# Chạy chuẩn mặc định (5B-Turbo 4 bước + Codeberg ReActor + GPEN-BFR-512.onnx, trong tmux):
 tmux new -s wan-cpu
 bash run_queue_cpu.sh
-```
 
-Hoặc chạy nền bằng `nohup`:
-
-```bash
+# Hoặc chạy nền bằng nohup:
 bash run_queue_cpu.sh --background
 tail -f logs/queue_cpu.log
-```
 
-### Các tùy chọn CLI hữu ích cho CPU
+# Chỉ định ảnh Face Reference riêng (Node 25):
+bash run_queue_cpu.sh --face-image input/face_reference.png
 
-```bash
-# Test nhanh 1 scene nhẹ (17 frames ~1s, ~320p, 8 steps, tắt ReActor):
-bash run_queue_cpu.sh --only-scene 001 --frames 17 --megapixels 0.20 --steps 8 --no-reactor
-
-# Chạy chất lượng 480p chuẩn giống bản GPU:
-bash run_queue_cpu.sh --megapixels 0.39 --frames 49
-
-# Tắt ReActor và ColorMatch để tiết kiệm CPU/RAM tối đa:
-bash run_queue_cpu.sh --no-reactor --no-color-match
-
-# Chạy lại scene lỗi sau khi đã xử lý:
+# Chạy lại scene bị lỗi / Xem trạng thái:
 bash run_queue_cpu.sh --retry-failed
-
-# Trỏ tới ComfyUI ở máy khác:
-bash run_queue_cpu.sh --base-url http://192.168.1.50:8188
-
-# Xem tiến độ và thời gian render từng scene:
 .venv/bin/python status.py
 ```
 
 ---
 
-## 5. Chạy bền bỉ 24/7 bằng Ubuntu `systemd`
-
-Xem file mẫu `wan-queue-cpu.service.example`:
+## 5. Chạy nền 24/7 bằng Ubuntu `systemd`
 
 ```bash
 sudo cp wan-queue-cpu.service.example /etc/systemd/system/wan-queue-cpu.service
@@ -158,14 +136,13 @@ journalctl -u wan-queue-cpu -f
 
 - `videos/`: Video từng scene.
 - `frames/`: Last-frame PNG dùng nối tiếp sang scene sau.
-- `database/queue_cpu.db`: Trạng thái từng scene, `prompt_id`, thời gian chạy `elapsed_seconds` và lỗi.
-- `database/runner_cpu.lock`: File khóa chống chạy trùng tiến trình.
-- `logs/queue_cpu.log`: Log chi tiết + heartbeat RAM/Swap/CPU.
-- `logs/comfyui_cpu.log`: Log của ComfyUI CPU daemon.
-- `output/final_cpu.mp4`: Video ghép hoàn chỉnh.
+- `database/queue_cpu.db`: Trạng thái từng scene, `prompt_id`, thời gian chạy `elapsed_seconds`.
+- `database/runner_cpu.lock`: File khóa chống chạy trùng.
+- `logs/queue_cpu.log` & `logs/comfyui_cpu.log`: Log vận hành.
+- `output/final_cpu.mp4`: Video ghép hoàn chỉnh (tự fallback CPU `libx264` nếu `-c copy` lỗi).
 
-**Nếu ComfyUI bị mất kết nối giữa chừng trên Ubuntu:**
+**Kiểm tra nếu ComfyUI bị tắt đột ngột (OOM):**
 ```bash
 dmesg -T | grep -i -E "killed process|oom"
 ```
-Nếu thấy `Out of memory: Killed process`, hãy tăng Swap Ubuntu (32–64 GiB), giảm `megapixels` (xuống `0.20`–`0.25`), giảm `frames` (xuống `17` hoặc `33`), hoặc thêm `--no-reactor --no-color-match`.
+Nếu thiếu RAM, tăng Swap Ubuntu, thêm `--no-face-restore`, hoặc hạ `--megapixels 0.16` và `--frames 17` (bắt buộc dạng `4n+1`: `17`, `21`, `25`, `29`, `33`, ...).

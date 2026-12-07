@@ -746,9 +746,11 @@ if not cur_wf or not (wq_dir / cur_wf).exists():
     data["workflow"] = "workflows/wan_api.json"
     changed = True
 
-if "face_reference_image" not in data:
-    data["face_reference_image"] = ""
-    changed = True
+if "face_reference_image" not in data or not str(data.get("face_reference_image", "")).strip():
+    default_face = "input/face_reference.png" if (wq_dir / "input" / "face_reference.png").exists() else ""
+    if data.get("face_reference_image") != default_face or "face_reference_image" not in data:
+        data["face_reference_image"] = default_face
+        changed = True
 
 if "reference_master_image" not in data:
     data["reference_master_image"] = ""
